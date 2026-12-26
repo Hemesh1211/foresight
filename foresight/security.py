@@ -27,12 +27,16 @@ def load_or_create_secret_key(data_dir: Path) -> str:
             return existing
 
     generated = secrets.token_hex(32)
-    key_file.write_text(generated, encoding="utf-8")
     try:
-        os.chmod(key_file, 0o600)
-    except OSError:
-        pass
-    return generated
+        fd = os.open(str(key_file), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(generated)
+        return generated
+    except FileExistsError:
+        existing = key_file.read_text(encoding="utf-8").strip()
+        if len(existing) >= 32:
+            return existing
+        raise
 
 
 def generate_csrf_token() -> str:
