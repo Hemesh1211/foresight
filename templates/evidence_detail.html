@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}{{ ev.evidence_uid }} — Foresight{% endblock %}
+{% block page_title %}{{ ev.evidence_uid }} · {{ ev.original_filename }}{% endblock %}
+{% block page_sub %}Case <a href="{{ url_for('web.case_detail', case_id=ev.case_id) }}">{{ ev.case_number }}</a> · {{ ev.category }} · {{ ev.file_size|bytes }}{% endblock %}
+
+{% block content %}
+<div class="space-between mb-3">
+  <div class="flex-row">
+    <a href="{{ url_for('web.case_detail', case_id=ev.case_id, tab='evidence') }}" class="btn btn-sm">← Back to Case</a>
+    <span class="badge {% if ev.integrity_status == 'Verified' %}badge-green{% else %}badge-red{% endif %}">{{ ev.integrity_status }}</span>
+    <span class="badge badge-blue">{{ ev.category }}</span>
+    {% if ev.storage_mode == 'vault' %}<span class="badge badge-slate" title="Vault file locked read-only (0444)">🔒 Read-Only Vault</span>{% endif %}
+    {% if ev.is_synthetic %}<span class="badge badge-slate">Synthetic Authorised Artefact</span>{% endif %}
+  </div>
+  <div class="flex-row">
+    <form method="post" action="{{ url_for('web.verify_evidence_action', evidence_id=ev.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn btn-emerald">Verify SHA-256</button>
+    </form>
+    <form method="post" action="{{ url_for('web.analyse_evidence_action', evidence_id=ev.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn">Re-Run Analysis</button>
+    </form>
+    {% if other_evidence %}
+      <a href="{{ url_for('web.compare_page', a=ev.id, b=other_evidence[0].id) }}" class="btn">⇄ Compare</a>
+    {% endif %}
+    <a href="{{ url_for('web.download_evidence', evidence_id=ev.id) }}" class="btn">Download Copy</a>
+  </div>
+</div>
+
+{% if duplicates %}
+<div class="flash info mb-3">
+  <span>
+    <strong>Duplicate SHA-256 Detected:</strong> Exact binary match with
+    {% for d in duplicates %}
+      <a href="{{ url_for('web.evidence_detail', evidence_id=d.id) }}" class="mono"><strong>{{ d.case_number }}/{{ d.evidence_uid }}</strong> ({{ d.original_filename }})</a>{% if not loop.last %}, {% endif %}
+    {% endfor %}.
+  </span>
+</div>
+{% endif %}
+
+{% if anomalies %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Automated Anomaly Alerts ({{ anomalies|length }})</h2>
+    <span class="badge badge-amber">Heuristic Check</span>
+  </div>
+  <div class="card-body tight">
+    <table class="data-table">
+      <thead><tr><th>Severity</th><th>Rule</th><th>Finding</th></tr></thead>
+      <tbody>
+        {% for a in anomalies %}
+        <tr {% if a.severity in ('critical', 'high') %}style="background:#fff1f2;"{% elif a.severity == 'medium' %}style="background:#fffbeb;"{% endif %}>
+          <td><span class="badge {% if a.severity in ('critical', 'high') %}badge-red{% elif a.severity == 'medium' %}badge-amber{% else %}badge-blue{% endif %}">{{ a.severity|upper }}</span></td>
+          <td class="mono subtle">{{ a.rule_code }}</td>
+          <td><strong>{{ a.title }}</strong><div class="subtle">{{ a.details }}</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Cryptographic Integrity &amp; Provenance</h2></div>
+    <div class="card-body">
+      <table class="data-table">
+        <tr>
+          <th style="width:130px;">SHA-256</th>
+          <td class="mono break-all">
+            {{ ev.sha256 }}
+            <button class="btn btn-sm" style="margin-left:6px;" onclick="copyText('{{ ev.sha256 }}', this)">Copy</button>
+          </td>
+        </tr>
+        <tr><th>SHA-1</th><td class="mono break-all subtle">{{ ev.sha1 }}</td></tr>
+        <tr><th>MD5</th><td class="mono break-all subtle">{{ ev.md5 }}</td></tr>
+        <tr><th>MIME / Size</th><td class="mono">{{ ev.mime_type }} · {{ ev.file_size|bytes }} ({{ ev.file_size }} B)</td></tr>
+        <tr><th>Acquisition</th><td>{{ ev.acquisition_method }} · {{ ev.acquisition_source }}</td></tr>
+        <tr><th>Acquired By</th><td>{{ ev.acquired_by }}</td></tr>
+        <tr><th>Last Verified</th><td class="mono">{{ ev.last_verified_at or '—' }}</td></tr>
+        <tr><th>Analysis</th><td class="subtle">{{ ev.analysis_summary }}</td></tr>
+        <tr><th>Description</th><td>{{ ev.description or '—' }}</td></tr>
+      </table>
+
+      {% if gps %}
+      <div class="mt-3" style="padding:12px; background:var(--primary-soft); border:1px solid #bfdbfe; border-radius:6px;">
+        <strong>📍 Embedded GPS Coordinates Detected:</strong>
+        <span class="mono">{{ gps.lat }}, {{ gps.lon }}</span>
+        {% if gps.alt is not none %}<span class="subtle"> · Altitude: {{ gps.alt }} m</span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Artefact Preview &amp; Integrity History</h2></div>
+    <div class="card-body">
+      {% if ev.category == 'image' %}
+        <img src="{{ url_for('web.evidence_preview', evidence_id=ev.id) }}" alt="{{ ev.original_filename }}" class="evidence-preview-img mb-3" />
+      {% elif text_preview %}
+        <div class="log-box mb-3">{{ text_preview }}</div>
+      {% endif %}
+
+      <div style="font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px;">RECENT SHA-256 VERIFICATIONS</div>
+      <table class="data-table">
+        <thead><tr><th>UTC</th><th>Status</th><th>Checked By</th><th>Computed</th></tr></thead>
+        <tbody>
+          {% for ch in checks[:6] %}
+          <tr>
+            <td class="mono subtle">{{ ch.checked_at }}</td>
+            <td><span class="badge {% if ch.status == 'Verified' %}badge-green{% else %}badge-red{% endif %}">{{ ch.status }}</span></td>
+            <td class="subtle">{{ ch.checked_by }}</td>
+            <td class="mono subtle">{{ ch.computed_sha256|short_hash }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Extracted Metadata Groups -->
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Extracted Metadata ({{ total_meta }} tags)</h2>
+    <div class="flex-row">
+      <input type="text" id="evMetaSearch" placeholder="Filter tags or values…" oninput="filterTableRows('evMetaSearch', 'evMetaTable')" style="width:220px;" />
+      <a href="{{ url_for('web.export_item_metadata_csv', evidence_id=ev.id) }}" class="btn btn-sm">Export CSV</a>
+    </div>
+  </div>
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data-table" id="evMetaTable">
+        <thead><tr><th>Group</th><th>Tool</th><th>Tag</th><th>Value</th></tr></thead>
+        <tbody>
+          {% for group_name, rows in grouped_meta.items() %}
+            {% for m in rows %}
+            <tr>
+              <td class="mono subtle">{{ group_name }}</td>
+              <td><span class="badge badge-slate">{{ m.tool }}</span></td>
+              <td class="mono"><strong>{{ m.tag }}</strong></td>
+              <td class="mono break-all">{{ m.value }}</td>
+            </tr>
+            {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if browser_rows %}
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Browser History Records ({{ browser_rows|length }})</h2></div>
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Timestamp (UTC)</th><th>Type</th><th>Title &amp; URL</th><th>Flag</th></tr></thead>
+        <tbody>
+          {% for b in browser_rows %}
+          <tr {% if b.flagged %}style="background:#fff1f2;"{% endif %}>
+            <td class="mono subtle">{{ b.timestamp_utc or '—' }}</td>
+            <td><span class="badge badge-blue">{{ b.artifact_type }}</span></td>
+            <td><strong>{{ b.title }}</strong><div class="mono subtle break-all">{{ b.url }}</div></td>
+            <td>{% if b.flagged %}<span class="badge badge-red">⚑ {{ b.flag_reason }}</span>{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Item Custody Trail</h2></div>
+    <div class="card-body tight">
+      <table class="data-table">
+        <thead><tr><th>UTC</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead>
+        <tbody>
+          {% for cc in custody %}
+          <tr>
+            <td class="mono subtle">{{ cc.timestamp_utc }}</td>
+            <td><span class="badge badge-slate">{{ cc.action }}</span></td>
+            <td class="subtle">{{ cc.actor }}</td>
+            <td class="subtle">{{ cc.details }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Add Note Linked to {{ ev.evidence_uid }}</h2></div>
+    <div class="card-body">
+      {% for n in notes %}
+        <div class="note-card sev-{{ n.severity }}">
+          <strong>{{ n.title }}</strong> <span class="badge badge-slate">{{ n.category }}</span>
+          <p class="mb-0 mt-1" style="white-space:pre-line;">{{ n.content }}</p>
+        </div>
+      {% endfor %}
+      <form method="post" action="{{ url_for('web.add_note', case_id=ev.case_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="evidence_id" value="{{ ev.id }}" />
+        <input type="hidden" name="return_to_evidence" value="1" />
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" name="title" required placeholder="Observation about this artefact" />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Category</label>
+            <select name="category"><option>Finding</option><option>Observation</option><option>Anomaly</option><option>Hypothesis</option></select>
+          </div>
+          <div class="form-group">
+            <label>Severity</label>
+            <select name="severity"><option value="info">Info</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Details</label>
+          <textarea name="content" required></textarea>
+        </div>
+        <input type="hidden" name="include_in_report" value="1" />
+        <button type="submit" class="btn btn-primary">Save Note</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

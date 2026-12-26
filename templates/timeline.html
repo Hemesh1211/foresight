@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Timeline — Foresight{% endblock %}
+{% block page_title %}Unified Investigation Timeline{% endblock %}
+{% block page_sub %}Correlated UTC chronology across filesystem, EXIF, documents, archives, browser history, custody, and notes{% endblock %}
+{% block head_extra %}{% if charts.scatter %}<script src="{{ url_for('static', filename='js/plotly.min.js') }}"></script>{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <form class="filter-bar mb-0" method="get">
+      <select name="case_id">
+        <option value="">All Cases</option>
+        {% for c in cases %}
+          <option value="{{ c.id }}" {% if selected_case_id == c.id %}selected{% endif %}>{{ c.case_number }} — {{ c.title }}</option>
+        {% endfor %}
+      </select>
+      <select name="source_type">
+        <option value="all">All Sources</option>
+        {% for key, label in source_labels.items() %}
+          <option value="{{ key }}" {% if source_type == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <select name="severity">
+        <option value="all">All Severities</option>
+        <option value="high" {% if severity == 'high' %}selected{% endif %}>High</option>
+        <option value="low" {% if severity == 'low' %}selected{% endif %}>Low</option>
+        <option value="info" {% if severity == 'info' %}selected{% endif %}>Info</option>
+      </select>
+      <input type="date" name="date_from" value="{{ date_from }}" />
+      <input type="date" name="date_to" value="{{ date_to }}" />
+      <input type="text" name="q" value="{{ q }}" placeholder="Keyword…" style="width:170px;" />
+      <button type="submit" class="btn btn-primary">Apply Filter</button>
+      <a href="{{ url_for('web.export_global_timeline_csv', case_id=selected_case_id or '', source_type=source_type, severity=severity, date_from=date_from, date_to=date_to, q=q) }}" class="btn">Export CSV</a>
+    </form>
+  </div>
+</div>
+
+{% if charts.scatter %}
+  <div class="grid grid-4 mb-3">
+    <div class="kpi-card"><div class="kpi-label">Events Matched</div><div class="kpi-value">{{ charts.summary.total }}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Span (Days)</div><div class="kpi-value">{{ charts.summary.span_days }}</div></div>
+    <div class="kpi-card {% if charts.summary.high_severity > 0 %}alert{% endif %}"><div class="kpi-label">High Severity</div><div class="kpi-value">{{ charts.summary.high_severity }}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Earliest (UTC)</div><div class="mono" style="font-size:13px; margin-top:8px;">{{ charts.summary.first_utc }}</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-body">
+      <div id="tlScatter" class="chart-box"></div>
+      <div class="grid grid-2 mt-3">
+        <div id="tlSources" class="chart-box"></div>
+        <div id="tlDaily" class="chart-box"></div>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Chronological Event Table ({{ events|length }} shown)</h2>
+  </div>
+  <div class="card-body tight">
+    {% if events %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Timestamp (UTC)</th><th>Case</th><th>Source</th><th>Event</th><th>Summary</th><th>Details</th></tr></thead>
+        <tbody>
+          {% for ev in events %}
+          <tr {% if ev.severity == 'high' %}style="background:#fff1f2;"{% endif %}>
+            <td class="mono subtle">{{ ev.timestamp_utc }}</td>
+            <td class="mono"><a href="{{ url_for('web.case_detail', case_id=ev.case_id) }}">{{ ev.case_number }}</a></td>
+            <td><span class="badge badge-slate" style="border-left:3px solid {{ source_colors.get(ev.source_type, '#475569') }};">{{ source_labels.get(ev.source_type, ev.source_type) }}</span></td>
+            <td>{{ ev.event_type }}</td>
+            <td><strong>{{ ev.summary }}</strong></td>
+            <td class="subtle break-all">{{ ev.details }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state"><h3>No timeline events match your filters</h3></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if charts.scatter %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    renderPlotlyChart('tlScatter', {{ charts.scatter|tojson }});
+    renderPlotlyChart('tlSources', {{ charts.sources|tojson }});
+    renderPlotlyChart('tlDaily', {{ charts.daily|tojson }});
+  });
+</script>
+{% endif %}
+{% endblock %}

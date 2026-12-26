@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Compare Evidence — Foresight{% endblock %}
+{% block page_title %}Evidence Comparison{% endblock %}
+{% block page_sub %}Side-by-side cryptographic hash, size, metadata, timestamp, and browser-domain diff{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <form class="filter-bar mb-0" method="get">
+      <div class="form-group mb-0" style="min-width:280px;">
+        <label>Exhibit A</label>
+        <select name="a">
+          {% for e in all_evidence %}
+            <option value="{{ e.id }}" {% if a_id == e.id %}selected{% endif %}>{{ e.case_number }} / {{ e.evidence_uid }} — {{ e.original_filename }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group mb-0" style="min-width:280px;">
+        <label>Exhibit B</label>
+        <select name="b">
+          {% for e in all_evidence %}
+            <option value="{{ e.id }}" {% if b_id == e.id %}selected{% endif %}>{{ e.case_number }} / {{ e.evidence_uid }} — {{ e.original_filename }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <label style="display:flex; align-items:center; gap:6px; margin-top:18px; font-size:12.5px;">
+        <input type="checkbox" name="diff_only" value="1" {% if diff_only %}checked{% endif %} /> Differences only
+      </label>
+      <button type="submit" class="btn btn-primary" style="margin-top:18px;">Compare Exhibits</button>
+    </form>
+  </div>
+</div>
+
+{% if comparison %}
+  <div class="grid grid-4 mb-3">
+    <div class="kpi-card {% if comparison.hash_match %}ok{% else %}warn{% endif %}">
+      <div class="kpi-label">SHA-256 Match</div>
+      <div class="kpi-value">{% if comparison.hash_match %}Identical{% else %}Different{% endif %}</div>
+      <div class="kpi-foot">{% if comparison.hash_match %}Exact binary duplicate{% else %}Contents differ{% endif %}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Size Delta (B − A)</div>
+      <div class="kpi-value">{{ comparison.size_delta }} B</div>
+      <div class="kpi-foot">{{ comparison.item_a.file_size|bytes }} vs {{ comparison.item_b.file_size|bytes }}</div>
+    </div>
+    <div class="kpi-card {% if comparison.metadata_stats.differences > 0 %}warn{% else %}ok{% endif %}">
+      <div class="kpi-label">Metadata Diffs</div>
+      <div class="kpi-value">{{ comparison.metadata_stats.differences }}</div>
+      <div class="kpi-foot">{{ comparison.metadata_stats.matches }} matched · {{ comparison.metadata_stats.only_a }} only A · {{ comparison.metadata_stats.only_b }} only B</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Latest Timestamp Δ</div>
+      <div class="kpi-value" style="font-size:16px; margin-top:9px;">{{ comparison.timeline_comparison.latest_delta }}</div>
+      <div class="kpi-foot">Earliest: {{ comparison.timeline_comparison.earliest_delta }}</div>
+    </div>
+  </div>
+
+  <div class="grid grid-2 mb-3">
+    <div class="card mb-0">
+      <div class="card-header"><h2 class="card-title">Exhibit A: {{ comparison.item_a.evidence_uid }} — {{ comparison.item_a.original_filename }}</h2></div>
+      <div class="card-body">
+        <div class="mono break-all mb-2"><strong>SHA-256:</strong> {{ comparison.item_a.sha256 }}</div>
+        <div class="subtle">Category: {{ comparison.item_a.category }} · MIME: {{ comparison.item_a.mime_type }} · Events: {{ comparison.timeline_comparison.a_count }}</div>
+        <div class="subtle mono mt-1">Window: {{ comparison.timeline_comparison.a_min or '—' }} → {{ comparison.timeline_comparison.a_max or '—' }}</div>
+      </div>
+    </div>
+    <div class="card mb-0">
+      <div class="card-header"><h2 class="card-title">Exhibit B: {{ comparison.item_b.evidence_uid }} — {{ comparison.item_b.original_filename }}</h2></div>
+      <div class="card-body">
+        <div class="mono break-all mb-2"><strong>SHA-256:</strong> {{ comparison.item_b.sha256 }}</div>
+        <div class="subtle">Category: {{ comparison.item_b.category }} · MIME: {{ comparison.item_b.mime_type }} · Events: {{ comparison.timeline_comparison.b_count }}</div>
+        <div class="subtle mono mt-1">Window: {{ comparison.timeline_comparison.b_min or '—' }} → {{ comparison.timeline_comparison.b_max or '—' }}</div>
+      </div>
+    </div>
+  </div>
+
+  {% if comparison.browser_overlap %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Browser Domain &amp; URL Overlap</h2>
+      <span class="badge badge-blue">{{ comparison.browser_overlap.shared_domains|length }} shared domains · {{ comparison.browser_overlap.shared_urls_count }} shared URLs</span>
+    </div>
+    <div class="card-body">
+      <div class="grid grid-3">
+        <div>
+          <div style="font-size:11.5px; font-weight:700; color:var(--emerald); margin-bottom:6px;">SHARED DOMAINS</div>
+          {% for d in comparison.browser_overlap.shared_domains %}
+            <div class="mono">{{ d }}</div>
+          {% else %}<div class="subtle">None</div>{% endfor %}
+        </div>
+        <div>
+          <div style="font-size:11.5px; font-weight:700; color:var(--primary); margin-bottom:6px;">ONLY IN EXHIBIT A</div>
+          {% for d in comparison.browser_overlap.only_a_domains[:12] %}
+            <div class="mono subtle">{{ d }}</div>
+          {% else %}<div class="subtle">None</div>{% endfor %}
+        </div>
+        <div>
+          <div style="font-size:11.5px; font-weight:700; color:var(--violet); margin-bottom:6px;">ONLY IN EXHIBIT B</div>
+          {% for d in comparison.browser_overlap.only_b_domains[:12] %}
+            <div class="mono subtle">{{ d }}</div>
+          {% else %}<div class="subtle">None</div>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-header"><h2 class="card-title">Metadata Key-by-Key Comparison ({{ comparison.metadata_stats.total_keys }} keys)</h2></div>
+    <div class="card-body tight">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Group : Tag</th>
+              <th>Exhibit A</th>
+              <th>Exhibit B</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in comparison.metadata_diff %}
+              {% if not diff_only or row.status != 'match' %}
+              <tr class="diff-{{ row.status }}">
+                <td>
+                  {% if row.status == 'match' %}<span class="badge badge-green">Match</span>
+                  {% elif row.status == 'different' %}<span class="badge badge-amber">Diff</span>
+                  {% elif row.status == 'only_a' %}<span class="badge badge-blue">Only A</span>
+                  {% else %}<span class="badge badge-violet">Only B</span>{% endif %}
+                </td>
+                <td class="mono"><strong>{{ row.key }}</strong></td>
+                <td class="mono break-all">{{ row.value_a if row.value_a is not none else '—' }}</td>
+                <td class="mono break-all">{{ row.value_b if row.value_b is not none else '—' }}</td>
+              </tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

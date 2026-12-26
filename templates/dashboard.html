@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Foresight{% endblock %}
+{% block page_title %}Investigation Dashboard{% endblock %}
+{% block page_sub %}Integrity overview, active cases, and recent custody activity (ExifTool {{ exiftool_version }}){% endblock %}
+{% block head_extra %}{% if overview_chart %}<script src="{{ url_for('static', filename='js/plotly.min.js') }}"></script>{% endif %}{% endblock %}
+
+{% block content %}
+<div class="grid grid-6 mb-3">
+  <div class="kpi-card">
+    <div class="kpi-label">Active Cases</div>
+    <div class="kpi-value">{{ stats.open_cases }}</div>
+    <div class="kpi-foot">{{ stats.cases }} total cases</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Evidence Items</div>
+    <div class="kpi-value">{{ stats.evidence }}</div>
+    <div class="kpi-foot">{{ stats.total_bytes }} vaulted</div>
+  </div>
+  <div class="kpi-card {% if stats.alerts > 0 %}alert{% else %}ok{% endif %}">
+    <div class="kpi-label">SHA-256 Integrity</div>
+    <div class="kpi-value">{{ stats.verified }}/{{ stats.evidence }}</div>
+    <div class="kpi-foot">{% if stats.alerts > 0 %}{{ stats.alerts }} alert(s){% else %}All verified{% endif %}</div>
+  </div>
+  <div class="kpi-card {% if stats.flagged_browser > 0 %}warn{% endif %}">
+    <div class="kpi-label">Browser Artefacts</div>
+    <div class="kpi-value">{{ stats.browser_records }}</div>
+    <div class="kpi-foot">{{ stats.flagged_browser }} flagged</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Timeline Events</div>
+    <div class="kpi-value">{{ stats.timeline }}</div>
+    <div class="kpi-foot">{{ stats.notes }} analyst notes</div>
+  </div>
+  <div class="kpi-card {% if chain_status.valid %}ok{% else %}alert{% endif %}">
+    <div class="kpi-label">Custody Ledger</div>
+    <div class="kpi-value">{% if chain_status.valid %}Intact{% else %}Alert{% endif %}</div>
+    <div class="kpi-foot">{{ stats.custody }} chained entries</div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card mb-0">
+    <div class="card-header">
+      <h2 class="card-title">Evidence Processing Pipeline &amp; Event Distribution</h2>
+      <a href="{{ url_for('web.timeline_page') }}" class="btn btn-sm">Open Timeline</a>
+    </div>
+    <div class="card-body">
+      {% if overview_chart %}
+        <div id="overviewChart" class="chart-box"></div>
+      {% else %}
+        <div class="empty-state">
+          <h3>No timeline events yet</h3>
+          <p>Register evidence or load the synthetic demo investigation.</p>
+          <form method="post" action="{{ url_for('web.demo_seed') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn btn-primary">Load Sample Investigation</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card mb-0">
+    <div class="card-header">
+      <h2 class="card-title">Quick Actions</h2>
+      <span class="badge badge-blue">Authorised Lab</span>
+    </div>
+    <div class="card-body">
+      <div class="grid grid-2" style="gap:10px;">
+        <a href="{{ url_for('web.cases_list') }}" class="btn btn-primary" style="justify-content:center; padding:12px;">+ New Case / Register Evidence</a>
+        <a href="{{ url_for('web.compare_page') }}" class="btn" style="justify-content:center; padding:12px;">⇄ Compare Two Artefacts</a>
+        <a href="{{ url_for('web.search_page') }}?flagged=1" class="btn" style="justify-content:center; padding:12px;">⚑ Review Flagged URLs</a>
+        <a href="{{ url_for('web.custody_page') }}" class="btn" style="justify-content:center; padding:12px;">⛓ Verify Custody Chain</a>
+      </div>
+      <div class="mt-3" style="padding:12px; background:var(--surface-alt); border:1px solid var(--border); border-radius:6px;">
+        <div style="font-size:11.5px; font-weight:700; color:var(--text-muted); margin-bottom:6px;">WORKBENCH PIPELINE</div>
+        <div class="subtle" style="line-height:1.8;">
+          Evidence Import → <b>SHA-256 Verification</b> → Case Management →
+          MetaTrace (EXIF / PDF / DOCX) + BrowserTrace (Chrome / Firefox) + File Timestamps →
+          <b>Unified Timeline (Pandas &amp; Plotly)</b> → Investigator Findings → <b>Forensic Report (PDF / HTML / JSON)</b>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2 mt-3">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Active Cases</h2>
+      <a href="{{ url_for('web.cases_list') }}" class="btn btn-sm">View All</a>
+    </div>
+    <div class="card-body tight">
+      {% if recent_cases %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Case</th>
+              <th>Status</th>
+              <th>Evidence</th>
+              <th>Notes</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in recent_cases %}
+            <tr>
+              <td>
+                <a href="{{ url_for('web.case_detail', case_id=c.id) }}"><strong>{{ c.case_number }}</strong></a>
+                <div class="subtle">{{ c.title }}</div>
+              </td>
+              <td>
+                <span class="badge {% if c.status == 'Closed' %}badge-slate{% elif c.status == 'In Progress' %}badge-blue{% else %}badge-amber{% endif %}">{{ c.status }}</span>
+              </td>
+              <td>
+                {{ c.evidence_count }}
+                {% if c.alert_count > 0 %}<span class="badge badge-red">{{ c.alert_count }} alert</span>{% endif %}
+              </td>
+              <td>{{ c.note_count }}</td>
+              <td class="mono subtle">{{ c.updated_at[:10] }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <h3>No cases registered</h3>
+        <form method="post" action="{{ url_for('web.demo_seed') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-primary">Load Demo Case</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Recent Chain of Custody Events</h2>
+      <span class="badge {% if chain_status.valid %}badge-green{% else %}badge-red{% endif %}">
+        {% if chain_status.valid %}Hash Chain Valid{% else %}Chain Broken{% endif %}
+      </span>
+    </div>
+    <div class="card-body tight">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>UTC</th>
+              <th>Action</th>
+              <th>Case / Item</th>
+              <th>Actor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cc in recent_custody %}
+            <tr>
+              <td class="mono subtle">{{ cc.timestamp_utc }}</td>
+              <td>
+                <span class="badge {% if 'MISMATCH' in cc.action %}badge-red{% elif 'VERIFIED' in cc.action %}badge-green{% elif cc.action == 'EXPORTED' %}badge-violet{% else %}badge-slate{% endif %}">{{ cc.action }}</span>
+              </td>
+              <td>
+                <a href="{{ url_for('web.case_detail', case_id=cc.case_id, tab='custody') }}" class="mono">{{ cc.case_number }}</a>
+                {% if cc.evidence_uid %}<span class="subtle">/ {{ cc.evidence_uid }}</span>{% endif %}
+              </td>
+              <td class="subtle">{{ cc.actor }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if overview_chart %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    renderPlotlyChart('overviewChart', {{ overview_chart|tojson }});
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,699 @@
+{% extends "base.html" %}
+{% block title %}{{ case.case_number }} — Foresight{% endblock %}
+{% block page_title %}{{ case.case_number }} · {{ case.title }}{% endblock %}
+{% block page_sub %}Lead: {{ case.lead_investigator }} · Auth Ref: {{ case.authorisation_ref or 'Authorised Analysis' }}{% endblock %}
+{% block head_extra %}{% if active_tab in ('browser', 'timeline') %}<script src="{{ url_for('static', filename='js/plotly.min.js') }}"></script>{% endif %}{% endblock %}
+
+{% block content %}
+<div class="space-between mb-3">
+  <div class="flex-row">
+    <span class="badge {% if case.status == 'Closed' %}badge-slate{% elif case.status == 'In Progress' %}badge-blue{% else %}badge-amber{% endif %}">{{ case.status }}</span>
+    <span class="badge {% if case.priority in ('High', 'Critical') %}badge-red{% else %}badge-slate{% endif %}">{{ case.priority }} Priority</span>
+    <span class="badge {% if chain_check.valid %}badge-green{% else %}badge-red{% endif %}">
+      {% if chain_check.valid %}Custody Chain Intact{% else %}Custody Chain Alert{% endif %}
+    </span>
+  </div>
+  <div class="flex-row">
+    <button class="btn btn-primary" onclick="openModal('uploadModal')">+ Register Evidence</button>
+    <a href="{{ url_for('web.report_html', case_id=case.id) }}" class="btn">Print Report</a>
+    <a href="{{ url_for('web.report_pdf_download', case_id=case.id) }}" class="btn btn-emerald">Export PDF</a>
+  </div>
+</div>
+
+<div class="tabs">
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='overview') }}" class="tab {% if active_tab == 'overview' %}active{% endif %}">Overview</a>
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='evidence') }}" class="tab {% if active_tab == 'evidence' %}active{% endif %}">Evidence <span class="tab-count">{{ evidence|length }}</span></a>
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='metadata') }}" class="tab {% if active_tab == 'metadata' %}active{% endif %}">Metadata &amp; EXIF <span class="tab-count">{{ meta_highlights|length }}</span></a>
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='browser') }}" class="tab {% if active_tab == 'browser' %}active{% endif %}">Browser Artefacts <span class="tab-count">{{ browser_charts.stats.total }}</span></a>
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='timeline') }}" class="tab {% if active_tab == 'timeline' %}active{% endif %}">Timeline <span class="tab-count">{{ timeline_charts.summary.total }}</span></a>
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='notes') }}" class="tab {% if active_tab == 'notes' %}active{% endif %}">Notes &amp; Findings <span class="tab-count">{{ notes|length }}</span></a>
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='custody') }}" class="tab {% if active_tab == 'custody' %}active{% endif %}">Chain of Custody <span class="tab-count">{{ custody|length }}</span></a>
+  <a href="{{ url_for('web.case_detail', case_id=case.id, tab='reports') }}" class="tab {% if active_tab == 'reports' %}active{% endif %}">Reports <span class="tab-count">{{ exports|length }}</span></a>
+</div>
+
+{% if active_tab == 'overview' %}
+  <div class="grid grid-4 mb-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Registered Evidence</div>
+      <div class="kpi-value">{{ evidence|length }}</div>
+      <div class="kpi-foot">{{ total_size_human }} total size</div>
+    </div>
+    <div class="kpi-card {% if verified_cnt == evidence|length %}ok{% else %}alert{% endif %}">
+      <div class="kpi-label">Integrity Verified</div>
+      <div class="kpi-value">{{ verified_cnt }}/{{ evidence|length }}</div>
+      <div class="kpi-foot">SHA-256 baseline checks</div>
+    </div>
+    <div class="kpi-card {% if browser_charts.stats.flagged > 0 %}warn{% endif %}">
+      <div class="kpi-label">Flagged Browser Hits</div>
+      <div class="kpi-value">{{ browser_charts.stats.flagged }}</div>
+      <div class="kpi-foot">{{ browser_charts.stats.total }} parsed records</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Timeline Span</div>
+      <div class="kpi-value">{{ timeline_charts.summary.total }}</div>
+      <div class="kpi-foot">{{ timeline_charts.summary.span_days }} day(s) covered</div>
+    </div>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Case Scope &amp; Details</h2></div>
+      <div class="card-body">
+        <p style="margin-top:0;">{{ case.description or 'No description provided.' }}</p>
+        <table class="data-table">
+          <tr><th style="width:160px;">Case Number</th><td class="mono">{{ case.case_number }}</td></tr>
+          <tr><th>Organisation</th><td>{{ case.organization or '—' }}</td></tr>
+          <tr><th>Authorisation Ref.</th><td class="mono">{{ case.authorisation_ref or '—' }}</td></tr>
+          <tr><th>Created (UTC)</th><td class="mono">{{ case.created_at }}</td></tr>
+          <tr><th>Last Updated (UTC)</th><td class="mono">{{ case.updated_at }}</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Update Case Status</h2></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('web.update_case_status', case_id=case.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Status</label>
+              <select name="status">
+                {% for st in ['Open', 'In Progress', 'Under Review', 'Closed', 'Archived'] %}
+                  <option {% if case.status == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Priority</label>
+              <select name="priority">
+                {% for pr in ['Low', 'Standard', 'High', 'Critical'] %}
+                  <option {% if case.priority == pr %}selected{% endif %}>{{ pr }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group full">
+              <label>Updated By</label>
+              <input type="text" name="actor" value="{{ case.lead_investigator }}" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save &amp; Log Custody Event</button>
+        </form>
+        {% if evidence|length >= 2 %}
+        <div class="mt-3" style="padding-top:12px; border-top:1px solid var(--border);">
+          <a href="{{ url_for('web.compare_page', a=evidence[0].id, b=evidence[1].id) }}" class="btn">⇄ Compare First Two Exhibits</a>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if anomalies %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Automated Forensic Anomalies ({{ anomalies|length }})</h2>
+      <span class="badge badge-amber">Auto-Detected</span>
+    </div>
+    <div class="card-body tight">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Severity</th><th>Exhibit</th><th>Rule</th><th>Finding</th></tr></thead>
+          <tbody>
+            {% for a in anomalies %}
+            <tr {% if a.severity in ('critical', 'high') %}style="background:#fff1f2;"{% elif a.severity == 'medium' %}style="background:#fffbeb;"{% endif %}>
+              <td><span class="badge {% if a.severity in ('critical', 'high') %}badge-red{% elif a.severity == 'medium' %}badge-amber{% else %}badge-blue{% endif %}">{{ a.severity|upper }}</span></td>
+              <td class="mono"><a href="{{ url_for('web.evidence_detail', evidence_id=a.evidence_id) }}"><strong>{{ a.evidence_uid }}</strong></a><div class="subtle">{{ a.original_filename }}</div></td>
+              <td class="mono subtle">{{ a.rule_code }}</td>
+              <td><strong>{{ a.title }}</strong><div class="subtle">{{ a.details }}</div></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+{% elif active_tab == 'evidence' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Registered Evidence Items</h2>
+      <div class="flex-row">
+        <input type="text" id="evFilterInput" placeholder="Filter table…" oninput="filterTableRows('evFilterInput', 'evTable')" style="width:170px;" />
+        {% if evidence %}
+          <form method="post" action="{{ url_for('web.verify_all_evidence', case_id=case.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn btn-sm btn-emerald">Verify All</button>
+          </form>
+          <form method="post" action="{{ url_for('web.analyse_all_evidence', case_id=case.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn btn-sm">Re-Analyse All</button>
+          </form>
+        {% endif %}
+        <button class="btn btn-sm btn-primary" onclick="openModal('uploadModal')">+ Register Evidence</button>
+      </div>
+    </div>
+    <div class="card-body tight">
+      {% if evidence %}
+      <div class="table-wrap">
+        <table class="data-table" id="evTable">
+          <thead>
+            <tr>
+              <th>UID</th>
+              <th>Filename</th>
+              <th>Category</th>
+              <th>Size</th>
+              <th>SHA-256</th>
+              <th>Integrity</th>
+              <th>Analysis</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in evidence %}
+            <tr>
+              <td class="mono"><a href="{{ url_for('web.evidence_detail', evidence_id=e.id) }}"><strong>{{ e.evidence_uid }}</strong></a></td>
+              <td>
+                <a href="{{ url_for('web.evidence_detail', evidence_id=e.id) }}"><strong>{{ e.original_filename }}</strong></a>
+                {% if e.is_synthetic %}<span class="badge badge-slate">synthetic</span>{% endif %}
+                {% if e.dup_count > 0 %}<span class="badge badge-amber" title="{{ e.dup_count }} other exhibit(s) share this SHA-256">duplicate</span>{% endif %}
+                <div class="subtle">{{ e.acquisition_source }}</div>
+              </td>
+              <td><span class="badge badge-blue">{{ e.category }}</span></td>
+              <td class="mono">{{ e.file_size|bytes }}</td>
+              <td class="mono" title="{{ e.sha256 }}">{{ e.sha256|short_hash }}</td>
+              <td>
+                <span class="badge {% if e.integrity_status == 'Verified' %}badge-green{% else %}badge-red{% endif %}">{{ e.integrity_status }}</span>
+              </td>
+              <td class="subtle">{{ e.metadata_count }} meta · {{ e.browser_count }} web · {{ e.timeline_count }} tl</td>
+              <td>
+                <div class="flex-row">
+                  <form method="post" action="{{ url_for('web.verify_evidence_action', evidence_id=e.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn btn-sm">Verify</button>
+                  </form>
+                  <a href="{{ url_for('web.evidence_detail', evidence_id=e.id) }}" class="btn btn-sm btn-primary">Inspect</a>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <h3>No evidence registered yet</h3>
+        <button class="btn btn-primary" onclick="openModal('uploadModal')">Upload Authorised Evidence File</button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+{% elif active_tab == 'metadata' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Key EXIF &amp; Document Metadata Highlights</h2>
+      <div class="flex-row">
+        <input type="text" id="metaFilter" placeholder="Filter tag, value, file…" oninput="filterTableRows('metaFilter', 'metaTable')" style="width:220px;" />
+        <a href="{{ url_for('web.export_case_metadata_csv', case_id=case.id) }}" class="btn btn-sm">Export CSV</a>
+      </div>
+    </div>
+    <div class="card-body tight">
+      {% if meta_highlights %}
+      <div class="table-wrap">
+        <table class="data-table" id="metaTable">
+          <thead>
+            <tr>
+              <th>Evidence</th>
+              <th>Tool</th>
+              <th>Group</th>
+              <th>Tag</th>
+              <th>Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in meta_highlights %}
+            <tr>
+              <td>
+                <a href="{{ url_for('web.evidence_detail', evidence_id=m.evidence_id) }}" class="mono"><strong>{{ m.evidence_uid }}</strong></a>
+                <div class="subtle">{{ m.original_filename }}</div>
+              </td>
+              <td><span class="badge badge-slate">{{ m.tool }}</span></td>
+              <td class="mono subtle">{{ m.group_name }}</td>
+              <td class="mono"><strong>{{ m.tag }}</strong></td>
+              <td class="mono break-all">{{ m.value }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state"><h3>No metadata highlights extracted</h3></div>
+      {% endif %}
+    </div>
+  </div>
+
+{% elif active_tab == 'browser' %}
+  {% if browser_charts.stats.total > 0 %}
+    <div class="grid grid-4 mb-3">
+      <div class="kpi-card"><div class="kpi-label">Total Records</div><div class="kpi-value">{{ browser_charts.stats.total }}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Unique Domains</div><div class="kpi-value">{{ browser_charts.stats.unique_domains }}</div></div>
+      <div class="kpi-card {% if browser_charts.stats.flagged > 0 %}alert{% else %}ok{% endif %}"><div class="kpi-label">Flagged Hits</div><div class="kpi-value">{{ browser_charts.stats.flagged }}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Downloads</div><div class="kpi-value">{{ browser_charts.stats.downloads }}</div></div>
+    </div>
+
+    <div class="grid grid-2 mb-3">
+      <div class="card mb-0"><div class="card-body"><div id="browserDomainsChart" class="chart-box"></div></div></div>
+      <div class="card mb-0"><div class="card-body"><div id="browserHoursChart" class="chart-box"></div></div></div>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Parsed Browser Artefacts</h2>
+      <form class="flex-row" method="get">
+        <input type="hidden" name="tab" value="browser" />
+        <input type="text" name="b_q" value="{{ b_query }}" placeholder="Search URL, title, domain…" style="width:200px;" />
+        <select name="b_filter" onchange="this.form.submit()">
+          <option value="all" {% if b_filter == 'all' %}selected{% endif %}>All Types</option>
+          <option value="flagged" {% if b_filter == 'flagged' %}selected{% endif %}>Flagged Only</option>
+          <option value="visit" {% if b_filter == 'visit' %}selected{% endif %}>Visits</option>
+          <option value="download" {% if b_filter == 'download' %}selected{% endif %}>Downloads</option>
+          <option value="bookmark" {% if b_filter == 'bookmark' %}selected{% endif %}>Bookmarks</option>
+          <option value="search_term" {% if b_filter == 'search_term' %}selected{% endif %}>Search Terms</option>
+        </select>
+        <button class="btn btn-sm" type="submit">Apply</button>
+        <a href="{{ url_for('web.export_case_browser_csv', case_id=case.id, b_filter=b_filter, b_q=b_query) }}" class="btn btn-sm">Export CSV</a>
+      </form>
+    </div>
+    <div class="card-body tight">
+      {% if browser_rows %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th>
+              <th>Browser</th>
+              <th>Type</th>
+              <th>Domain</th>
+              <th>Title &amp; URL</th>
+              <th>Visits</th>
+              <th>Flag</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in browser_rows %}
+            <tr {% if b.flagged %}style="background:#fff1f2;"{% endif %}>
+              <td class="mono subtle">{{ b.timestamp_utc or '—' }}</td>
+              <td><span class="badge badge-slate">{{ b.browser }}</span></td>
+              <td><span class="badge {% if b.artifact_type == 'download' %}badge-amber{% elif b.artifact_type == 'search_term' %}badge-violet{% else %}badge-blue{% endif %}">{{ b.artifact_type }}</span></td>
+              <td class="mono">{{ b.domain or '—' }}</td>
+              <td>
+                <div><strong>{{ b.title or '(no title)' }}</strong></div>
+                <div class="mono subtle break-all">{{ b.url }}</div>
+              </td>
+              <td class="mono">{{ b.visit_count }}</td>
+              <td>
+                {% if b.flagged %}
+                  <span class="badge badge-red" title="{{ b.flag_reason }}">⚑ Flagged</span>
+                  <div class="subtle">{{ b.flag_reason }}</div>
+                {% else %}
+                  <span class="subtle">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state"><h3>No browser artefacts found</h3><p>Upload a Chromium <code>History</code> SQLite file, Firefox <code>places.sqlite</code>, or CSV/JSON export.</p></div>
+      {% endif %}
+    </div>
+  </div>
+
+{% elif active_tab == 'timeline' %}
+  <div class="card mb-3">
+    <div class="card-header">
+      <h2 class="card-title">Unified Case Timeline (Pandas + Plotly)</h2>
+      <form class="flex-row" method="get">
+        <input type="hidden" name="tab" value="timeline" />
+        <input type="text" name="tl_q" value="{{ tl_q }}" placeholder="Search event…" style="width:180px;" />
+        <select name="tl_source" onchange="this.form.submit()">
+          <option value="all">All Sources</option>
+          {% for key, label in source_labels.items() %}
+            <option value="{{ key }}" {% if tl_source == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select name="tl_severity" onchange="this.form.submit()">
+          <option value="all">All Severities</option>
+          <option value="high" {% if tl_severity == 'high' %}selected{% endif %}>High</option>
+          <option value="low" {% if tl_severity == 'low' %}selected{% endif %}>Low</option>
+          <option value="info" {% if tl_severity == 'info' %}selected{% endif %}>Info</option>
+        </select>
+        <button class="btn btn-sm" type="submit">Filter</button>
+      </form>
+    </div>
+    <div class="card-body">
+      {% if timeline_charts.scatter %}
+        <div id="caseTimelineScatter" class="chart-box"></div>
+        <div class="grid grid-2 mt-3">
+          <div id="caseTimelineSources" class="chart-box"></div>
+          <div id="caseTimelineDaily" class="chart-box"></div>
+        </div>
+      {% else %}
+        <div class="empty-state"><h3>No timeline events match the current filter</h3></div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body tight">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Timestamp (UTC)</th><th>Source</th><th>Event</th><th>Summary</th><th>Details</th></tr>
+          </thead>
+          <tbody>
+            {% for t in timeline_rows %}
+            <tr>
+              <td class="mono subtle">{{ t.timestamp_utc }}</td>
+              <td><span class="badge badge-slate" style="border-left:3px solid {{ source_colors.get(t.source_type, '#475569') }};">{{ source_labels.get(t.source_type, t.source_type) }}</span></td>
+              <td>{{ t.event_type }}</td>
+              <td><strong>{{ t.summary }}</strong></td>
+              <td class="subtle break-all">{{ t.details }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+{% elif active_tab == 'notes' %}
+  <div class="grid grid-3" style="grid-template-columns: 1.4fr 1fr;">
+    <div>
+      {% if notes %}
+        {% for n in notes %}
+        <div class="note-card sev-{{ n.severity }}">
+          <div class="space-between mb-2">
+            <div class="flex-row">
+              <span class="badge {% if n.severity in ('high','critical') %}badge-red{% elif n.severity == 'medium' %}badge-amber{% elif n.severity == 'low' %}badge-green{% else %}badge-blue{% endif %}">{{ n.severity|upper }}</span>
+              <span class="badge badge-slate">{{ n.category }}</span>
+              {% if n.evidence_uid %}
+                <a href="{{ url_for('web.evidence_detail', evidence_id=n.evidence_id) }}" class="badge badge-blue">{{ n.evidence_uid }}</a>
+              {% endif %}
+            </div>
+            <button type="button" class="btn btn-sm {% if n.include_in_report %}btn-emerald{% endif %}" onclick="toggleNoteReport({{ n.id }}, this)">
+              {% if n.include_in_report %}In Report{% else %}Excluded{% endif %}
+            </button>
+          </div>
+          <h3 style="margin:0 0 6px; font-size:14px;">{{ n.title }}</h3>
+          <p style="margin:0 0 8px; white-space:pre-line;">{{ n.content }}</p>
+          <div class="subtle">{{ n.author }} · {{ n.created_at }}</div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="card"><div class="card-body empty-state"><h3>No investigator notes yet</h3></div></div>
+      {% endif %}
+    </div>
+
+    <div class="card" style="align-self:start;">
+      <div class="card-header"><h2 class="card-title">Add Investigator Note / Finding</h2></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('web.add_note', case_id=case.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="next_tab" value="notes" />
+          <div class="form-group">
+            <label>Title</label>
+            <input type="text" name="title" placeholder="Concise finding headline" required />
+          </div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Category</label>
+              <select name="category">
+                <option>Finding</option>
+                <option>Observation</option>
+                <option>Anomaly</option>
+                <option>Hypothesis</option>
+                <option>Action Required</option>
+                <option>Summary</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Severity</label>
+              <select name="severity">
+                <option value="info">Info</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Link to Evidence (Optional)</label>
+            <select name="evidence_id">
+              <option value="">— Case-level note —</option>
+              {% for e in evidence %}
+                <option value="{{ e.id }}">{{ e.evidence_uid }} — {{ e.original_filename }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Author</label>
+            <input type="text" name="author" value="{{ case.lead_investigator }}" />
+          </div>
+          <div class="form-group">
+            <label>Analytical Reasoning &amp; Details</label>
+            <textarea name="content" placeholder="Document observations, artefact references, and investigative conclusions…" required></textarea>
+          </div>
+          <div class="form-group">
+            <label style="display:flex; align-items:center; gap:6px; font-weight:500;">
+              <input type="checkbox" name="include_in_report" value="1" checked /> Include in forensic report
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Save Finding</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+{% elif active_tab == 'custody' %}
+  <div class="card mb-3">
+    <div class="card-header">
+      <h2 class="card-title">Hash-Chained Custody Ledger</h2>
+      <div class="flex-row">
+        <span class="badge {% if chain_check.valid %}badge-green{% else %}badge-red{% endif %}">
+          {% if chain_check.valid %}Verified Intact ({{ chain_check.total_entries }} entries){% else %}Chain Tamper Alert!{% endif %}
+        </span>
+        <button class="btn btn-sm btn-primary" onclick="openModal('custodyModal')">+ Append Record</button>
+      </div>
+    </div>
+    <div class="card-body tight">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>UTC Timestamp</th>
+              <th>Action</th>
+              <th>Actor</th>
+              <th>Evidence</th>
+              <th>Details &amp; Hash Chain</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cc in custody %}
+            <tr>
+              <td class="mono subtle">{{ cc.id }}</td>
+              <td class="mono subtle">{{ cc.timestamp_utc }}</td>
+              <td><span class="badge {% if 'MISMATCH' in cc.action %}badge-red{% elif 'VERIFIED' in cc.action %}badge-green{% elif cc.action == 'EXPORTED' %}badge-violet{% else %}badge-slate{% endif %}">{{ cc.action }}</span></td>
+              <td>{{ cc.actor }}<div class="subtle">{{ cc.location }}</div></td>
+              <td class="mono">{{ cc.evidence_uid or 'CASE' }}</td>
+              <td>
+                <div>{{ cc.details }}</div>
+                <div class="mono subtle">entry: {{ cc.entry_hash|short_hash }} · prev: {{ cc.prev_entry_hash|short_hash }}</div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+{% elif active_tab == 'reports' %}
+  <div class="grid grid-2">
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Generate Forensic Examination Report</h2></div>
+      <div class="card-body">
+        <p class="muted" style="margin-top:0;">
+          Every generated report includes the case metadata, evidence register, SHA-256 integrity matrix,
+          key extracted metadata, browser summary, chronological timeline, findings marked for inclusion,
+          and hash-chained custody log. Exporting a PDF or JSON bundle automatically appends an <code>EXPORTED</code>
+          entry to the chain of custody.
+        </p>
+        <div class="flex-row mt-3">
+          <a href="{{ url_for('web.report_html', case_id=case.id) }}" class="btn">View Print-Ready HTML Report</a>
+          <a href="{{ url_for('web.report_pdf_download', case_id=case.id) }}" class="btn btn-primary">Download Formal PDF</a>
+          <a href="{{ url_for('web.report_json_download', case_id=case.id) }}" class="btn">Export JSON Bundle</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2 class="card-title">Export Audit History</h2></div>
+      <div class="card-body tight">
+        {% if exports %}
+        <table class="data-table">
+          <thead><tr><th>Report UID</th><th>Format</th><th>Generated UTC</th><th>SHA-256</th></tr></thead>
+          <tbody>
+            {% for ex in exports %}
+            <tr>
+              <td class="mono"><strong>{{ ex.report_uid }}</strong></td>
+              <td><span class="badge badge-violet">{{ ex.format|upper }}</span></td>
+              <td class="mono subtle">{{ ex.generated_at }}</td>
+              <td class="mono subtle">{{ ex.sha256|short_hash }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state"><h3>No report exports yet</h3></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+<!-- Upload Evidence Modal -->
+<div class="modal-backdrop" id="uploadModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="card-title">Register Authorised Evidence File(s)</h3>
+      <button class="flash-close" onclick="closeModal('uploadModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="{{ url_for('web.upload_evidence', case_id=case.id) }}" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-group">
+          <label>Evidence Files (Image, PDF, DOCX, ZIP, Log, Chrome History, Firefox places.sqlite, CSV/JSON)</label>
+          <div class="dropzone" id="uploadDropzone">
+            <div class="dropzone-title">Drop files here or click to browse</div>
+            <div class="dropzone-sub">Supports multi-file batch upload · Vault copies locked read-only (0444) · Duplicates auto-detected</div>
+          </div>
+          <input type="file" id="evidenceFilesInput" name="files" multiple style="display:none;" />
+          <div id="selectedFilesQueue" class="file-queue"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Acquired By</label>
+            <input type="text" name="acquired_by" value="{{ case.lead_investigator }}" required />
+          </div>
+          <div class="form-group">
+            <label>Acquisition Method</label>
+            <select name="acquisition_method">
+              <option>Logical Upload</option>
+              <option>Forensic Image Export</option>
+              <option>Cloud Preservation Export</option>
+              <option>Authorised Endpoint Collection</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Source Device / Location</label>
+            <input type="text" name="acquisition_source" placeholder="e.g. Workstation-04 / Downloads" />
+          </div>
+          <div class="form-group">
+            <label>Category</label>
+            <select name="category">
+              <option value="auto">Auto-detect (Recommended)</option>
+              <option value="image">Image (EXIF)</option>
+              <option value="document">Document (PDF/DOCX)</option>
+              <option value="browser_db">Browser History DB</option>
+              <option value="archive">Archive (ZIP)</option>
+              <option value="log_text">Log / Text</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label>Tags (comma-separated)</label>
+            <input type="text" name="tags" placeholder="e.g. exif, staging, browser" />
+          </div>
+          <div class="form-group full">
+            <label>Evidence Description</label>
+            <textarea name="description" placeholder="Brief description of acquisition context…"></textarea>
+          </div>
+        </div>
+        <div class="flex-row" style="justify-content:flex-end;">
+          <button type="button" class="btn" onclick="closeModal('uploadModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Preserve, Hash &amp; Analyse</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Manual Custody Modal -->
+<div class="modal-backdrop" id="custodyModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="card-title">Append Chain of Custody Event</h3>
+      <button class="flash-close" onclick="closeModal('custodyModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="{{ url_for('web.add_custody_record', case_id=case.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Actor</label>
+            <input type="text" name="actor" value="{{ case.lead_investigator }}" required />
+          </div>
+          <div class="form-group">
+            <label>Action</label>
+            <select name="action">
+              <option>TRANSFERRED</option>
+              <option>SEALED</option>
+              <option>VIEWED</option>
+              <option>ACQUIRED</option>
+              <option>EXPORTED</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Evidence Item (Optional)</label>
+            <select name="evidence_id">
+              <option value="">Case-level event</option>
+              {% for e in evidence %}
+                <option value="{{ e.id }}">{{ e.evidence_uid }} — {{ e.original_filename }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Location / Storage</label>
+            <input type="text" name="location" value="Foresight Vault" />
+          </div>
+          <div class="form-group full">
+            <label>Details</label>
+            <textarea name="details" placeholder="Reason for transfer, seal number, or handling note…" required></textarea>
+          </div>
+        </div>
+        <div class="flex-row" style="justify-content:flex-end;">
+          <button type="button" class="btn" onclick="closeModal('custodyModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Append Hash-Chained Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    {% if active_tab == 'browser' and browser_charts.domains %}
+      renderPlotlyChart('browserDomainsChart', {{ browser_charts.domains|tojson }});
+    {% endif %}
+    {% if active_tab == 'browser' and browser_charts.hours %}
+      renderPlotlyChart('browserHoursChart', {{ browser_charts.hours|tojson }});
+    {% endif %}
+    {% if active_tab == 'timeline' and timeline_charts.scatter %}
+      renderPlotlyChart('caseTimelineScatter', {{ timeline_charts.scatter|tojson }});
+      renderPlotlyChart('caseTimelineSources', {{ timeline_charts.sources|tojson }});
+      renderPlotlyChart('caseTimelineDaily', {{ timeline_charts.daily|tojson }});
+    {% endif %}
+  });
+</script>
+{% endblock %}

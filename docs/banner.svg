@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="100%" height="auto" role="img" aria-label="Foresight — Digital Forensics Workbench">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="45%" stop-color="#0f172a"/>
+      <stop offset="80%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="markGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="40%" stop-color="#6366f1"/>
+      <stop offset="75%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(148,163,184,0.09)" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glowLeft" cx="15%" cy="35%" r="45%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRight" cx="88%" cy="68%" r="40%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded backdrop -->
+  <rect width="1200" height="280" rx="18" fill="url(#bgGrad)"/>
+  <rect width="1200" height="280" rx="18" fill="url(#grid)"/>
+  <rect width="1200" height="280" rx="18" fill="url(#glowLeft)"/>
+  <rect width="1200" height="280" rx="18" fill="url(#glowRight)"/>
+
+  <!-- Subtle top & bottom rainbow forensic bar -->
+  <rect x="0" y="0" width="1200" height="5" rx="2" fill="url(#accentLine)"/>
+
+  <!-- Decorative forensic telemetry graphic on right -->
+  <g opacity="0.24" stroke="#38bdf8" fill="none">
+    <circle cx="1010" cy="140" r="88" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <circle cx="1010" cy="140" r="62" stroke-width="1.5"/>
+    <circle cx="1010" cy="140" r="34" stroke-width="1.5" stroke="#10b981"/>
+    <line x1="910" y1="140" x2="1110" y2="140" stroke-width="1"/>
+    <line x1="1010" y1="40" x2="1010" y2="240" stroke-width="1"/>
+  </g>
+  <g opacity="0.88" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">
+    <rect x="860" y="64" width="290" height="32" rx="7" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.45"/>
+    <circle cx="878" cy="80" r="4.5" fill="#10b981"/>
+    <text x="892" y="84" fill="#e2e8f0">SHA-256: <tspan fill="#34d399">8/8 VERIFIED</tspan></text>
+
+    <rect x="880" y="108" width="270" height="32" rx="7" fill="#0f172a" fill-opacity="0.72" stroke="#6366f1" stroke-opacity="0.45"/>
+    <circle cx="898" cy="124" r="4.5" fill="#38bdf8"/>
+    <text x="912" y="128" fill="#e2e8f0">CUSTODY: <tspan fill="#7dd3fc">HASH-CHAIN INTACT</tspan></text>
+
+    <rect x="860" y="152" width="290" height="32" rx="7" fill="#0f172a" fill-opacity="0.72" stroke="#f59e0b" stroke-opacity="0.45"/>
+    <circle cx="878" cy="168" r="4.5" fill="#f59e0b"/>
+    <text x="892" y="172" fill="#e2e8f0">BROWSER: <tspan fill="#fcd34d">7 FLAGGED ARTEFACTS</tspan></text>
+
+    <rect x="880" y="196" width="270" height="32" rx="7" fill="#0f172a" fill-opacity="0.72" stroke="#a855f7" stroke-opacity="0.45"/>
+    <circle cx="898" cy="212" r="4.5" fill="#c084fc"/>
+    <text x="912" y="216" fill="#e2e8f0">TIMELINE: <tspan fill="#d8b4fe">67 UTC EVENTS</tspan></text>
+  </g>
+
+  <!-- Brand Emblem -->
+  <g transform="translate(64, 72)">
+    <rect width="68" height="68" rx="16" fill="url(#markGrad)"/>
+    <rect width="68" height="68" rx="16" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.5"/>
+    <text x="34" y="47" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="38" font-weight="800" fill="#ffffff" text-anchor="middle">F</text>
+  </g>
+
+  <!-- Title & Tagline -->
+  <text x="150" y="106" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="44" font-weight="800" fill="#f8fafc" letter-spacing="1.2">FORESIGHT</text>
+  <text x="152" y="136" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="18.5" font-weight="600" fill="#7dd3fc" letter-spacing="0.4">Digital Forensics Workbench</text>
+
+  <text x="66" y="182" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" fill="#cbd5e1">
+    Unified platform for authorised evidence intake, SHA-256 integrity verification,
+  </text>
+  <text x="66" y="205" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" fill="#cbd5e1">
+    metadata &amp; browser artefact analysis, UTC timeline correlation, and formal PDF reporting.
+  </text>
+
+  <!-- Feature pills -->
+  <g transform="translate(66, 224)" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" font-weight="700">
+    <rect x="0" y="0" width="114" height="24" rx="12" fill="#1e40af" fill-opacity="0.85" stroke="#60a5fa" stroke-opacity="0.5"/>
+    <text x="57" y="16" fill="#eff6ff" text-anchor="middle">EvidenceHash</text>
+
+    <rect x="124" y="0" width="98" height="24" rx="12" fill="#0f766e" fill-opacity="0.85" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="173" y="16" fill="#ecfdf5" text-anchor="middle">MetaTrace</text>
+
+    <rect x="232" y="0" width="116" height="24" rx="12" fill="#5b21b6" fill-opacity="0.85" stroke="#a78bfa" stroke-opacity="0.5"/>
+    <text x="290" y="16" fill="#f5f3ff" text-anchor="middle">BrowserTrace</text>
+
+    <rect x="358" y="0" width="112" height="24" rx="12" fill="#9a3412" fill-opacity="0.85" stroke="#fb923c" stroke-opacity="0.5"/>
+    <text x="414" y="16" fill="#fff7ed" text-anchor="middle">Plotly + Pandas</text>
+
+    <rect x="480" y="0" width="110" height="24" rx="12" fill="#047857" fill-opacity="0.85" stroke="#6ee7b7" stroke-opacity="0.5"/>
+    <text x="535" y="16" fill="#ecfdf5" text-anchor="middle">ReportLab PDF</text>
+  </g>
+</svg>

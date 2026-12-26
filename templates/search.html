@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Search &amp; Filter — Foresight{% endblock %}
+{% block page_title %}Search &amp; Multi-Facet Filtering{% endblock %}
+{% block page_sub %}Query across evidence items, SHA-256 hashes, EXIF/document tags, browser history, timeline events, and analyst notes{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <form class="filter-bar mb-0" method="get">
+      <input type="text" name="q" value="{{ q }}" placeholder="e.g. Canon, exif-remover, wetransfer, Sharma, SHA-256…" style="flex:1; min-width:260px;" />
+      <select name="case_id">
+        <option value="">All Cases</option>
+        {% for c in cases %}
+          <option value="{{ c.id }}" {% if selected_case_id == c.id %}selected{% endif %}>{{ c.case_number }}</option>
+        {% endfor %}
+      </select>
+      <select name="category">
+        <option value="all">All Categories</option>
+        {% for cat in ['image', 'document', 'browser_db', 'archive', 'log_text', 'media', 'other'] %}
+          <option value="{{ cat }}" {% if category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+      <select name="status">
+        <option value="all">All Integrity</option>
+        <option value="Verified" {% if status == 'Verified' %}selected{% endif %}>Verified</option>
+        <option value="Mismatch" {% if status == 'Mismatch' %}selected{% endif %}>Mismatch</option>
+        <option value="Missing" {% if status == 'Missing' %}selected{% endif %}>Missing</option>
+      </select>
+      <label style="display:flex; align-items:center; gap:6px; font-size:12.5px;">
+        <input type="checkbox" name="flagged" value="1" {% if flagged %}checked{% endif %} /> Flagged URLs
+      </label>
+      <button type="submit" class="btn btn-primary">Search</button>
+    </form>
+  </div>
+</div>
+
+<div class="mb-3 subtle flex-row">
+  <span class="badge badge-blue">{{ results.engine }}</span>
+  <span>
+    Found <strong>{{ results.total_hits }}</strong> total hit(s)
+    {% if q %} for <code>{{ q }}</code>{% endif %}:
+    {{ results.evidence|length }} evidence · {{ results.anomalies|length }} anomalies · {{ results.metadata|length }} metadata · {{ results.browser|length }} browser · {{ results.timeline|length }} timeline · {{ results.notes|length }} notes.
+  </span>
+</div>
+
+{% if results.anomalies %}
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Automated Anomaly Matches ({{ results.anomalies|length }})</h2></div>
+  <div class="card-body tight">
+    <table class="data-table">
+      <thead><tr><th>Severity</th><th>Case / Item</th><th>Rule</th><th>Finding</th></tr></thead>
+      <tbody>
+        {% for a in results.anomalies %}
+        <tr style="background:#fffbeb;">
+          <td><span class="badge {% if a.severity in ('high','critical') %}badge-red{% elif a.severity == 'medium' %}badge-amber{% else %}badge-blue{% endif %}">{{ a.severity|upper }}</span></td>
+          <td class="mono"><a href="{{ url_for('web.evidence_detail', evidence_id=a.evidence_id) }}">{{ a.case_number }} / {{ a.evidence_uid }}</a></td>
+          <td class="mono subtle">{{ a.rule_code }}</td>
+          <td><strong>{{ a.title }}</strong><div class="subtle">{{ a.details }}</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Evidence Matches ({{ results.evidence|length }})</h2></div>
+  <div class="card-body tight">
+    {% if results.evidence %}
+    <table class="data-table">
+      <thead><tr><th>UID</th><th>Case</th><th>Filename</th><th>Category</th><th>Integrity</th><th>SHA-256</th></tr></thead>
+      <tbody>
+        {% for e in results.evidence %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('web.evidence_detail', evidence_id=e.id) }}"><strong>{{ e.evidence_uid }}</strong></a></td>
+          <td class="mono">{{ e.case_number }}</td>
+          <td>{{ e.original_filename }}</td>
+          <td><span class="badge badge-blue">{{ e.category }}</span></td>
+          <td><span class="badge {% if e.integrity_status == 'Verified' %}badge-green{% else %}badge-red{% endif %}">{{ e.integrity_status }}</span></td>
+          <td class="mono subtle">{{ e.sha256|short_hash }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty-state"><p class="mb-0">No matching evidence items.</p></div>{% endif %}
+  </div>
+</div>
+
+{% if results.metadata %}
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Metadata Tag Matches ({{ results.metadata|length }})</h2></div>
+  <div class="card-body tight">
+    <table class="data-table">
+      <thead><tr><th>Evidence</th><th>Group</th><th>Tag</th><th>Value</th></tr></thead>
+      <tbody>
+        {% for m in results.metadata %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('web.evidence_detail', evidence_id=m.evidence_id) }}">{{ m.evidence_uid }}</a><div class="subtle">{{ m.original_filename }}</div></td>
+          <td class="mono subtle">{{ m.group_name }}</td>
+          <td class="mono"><strong>{{ m.tag }}</strong></td>
+          <td class="mono break-all">{{ m.value }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if results.browser %}
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Browser Artefact Matches ({{ results.browser|length }})</h2></div>
+  <div class="card-body tight">
+    <table class="data-table">
+      <thead><tr><th>UTC</th><th>Browser</th><th>Title &amp; URL</th><th>Flag</th></tr></thead>
+      <tbody>
+        {% for b in results.browser %}
+        <tr {% if b.flagged %}style="background:#fff1f2;"{% endif %}>
+          <td class="mono subtle">{{ b.timestamp_utc or '—' }}</td>
+          <td><span class="badge badge-slate">{{ b.browser }}</span></td>
+          <td><strong>{{ b.title }}</strong><div class="mono subtle break-all">{{ b.url }}</div></td>
+          <td>{% if b.flagged %}<span class="badge badge-red">⚑ {{ b.flag_reason }}</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if results.notes %}
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Investigator Note Matches ({{ results.notes|length }})</h2></div>
+  <div class="card-body">
+    {% for n in results.notes %}
+      <div class="note-card sev-{{ n.severity }}">
+        <strong>{{ n.title }}</strong> <span class="badge badge-slate">{{ n.category }}</span> <span class="mono subtle">{{ n.case_number }}</span>
+        <p class="mb-0 mt-1">{{ n.content }}</p>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if results.timeline %}
+<div class="card">
+  <div class="card-header"><h2 class="card-title">Timeline Event Matches ({{ results.timeline|length }})</h2></div>
+  <div class="card-body tight">
+    <table class="data-table">
+      <thead><tr><th>UTC</th><th>Case</th><th>Source</th><th>Summary</th></tr></thead>
+      <tbody>
+        {% for t in results.timeline %}
+        <tr>
+          <td class="mono subtle">{{ t.timestamp_utc }}</td>
+          <td class="mono">{{ t.case_number }}</td>
+          <td><span class="badge badge-slate">{{ t.source_type }}</span></td>
+          <td><strong>{{ t.summary }}</strong><div class="subtle break-all">{{ t.details }}</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Forensic Report — {{ data.case.case_number }}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e40af'/%3E%3Ctext x='16' y='23' font-family='Arial,sans-serif' font-size='20' font-weight='800' fill='white' text-anchor='middle'%3EF%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% if charts.scatter %}<script src="{{ url_for('static', filename='js/plotly.min.js') }}"></script>{% endif %}
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  <style>
+    body { background: #e2e8f0; }
+    .report-sheet {
+      max-width: 960px;
+      margin: 24px auto;
+      background: #fff;
+      padding: 40px 44px;
+      border-radius: 6px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+    }
+    .report-sheet h1 { font-size: 24px; margin: 4px 0 6px; color: #0f172a; }
+    .report-sheet h2 { font-size: 15px; margin: 26px 0 10px; padding-bottom: 5px; border-bottom: 2px solid #0f172a; color: #0f172a; }
+    .report-toolbar {
+      max-width: 960px;
+      margin: 16px auto 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    @media print {
+      body { background: #fff; }
+      .report-toolbar { display: none !important; }
+      .report-sheet { box-shadow: none; margin: 0; padding: 12px 0; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="report-toolbar no-print">
+    <a href="{{ url_for('web.case_detail', case_id=data.case.id, tab='reports') }}" class="btn">← Back to Case</a>
+    <div class="flex-row">
+      <a href="{{ url_for('web.report_json_download', case_id=data.case.id) }}" class="btn">Download JSON</a>
+      <a href="{{ url_for('web.report_pdf_download', case_id=data.case.id) }}" class="btn btn-primary">Download Formal PDF</a>
+      <button class="btn btn-emerald" onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </div>
+
+  <div class="report-sheet">
+    <div class="subtle" style="letter-spacing:0.12em; font-weight:700; text-transform:uppercase;">Digital Forensic Examination Report</div>
+    <h1>{{ data.case.title }}</h1>
+    <div class="muted mb-3">
+      Case: <strong class="mono">{{ data.case.case_number }}</strong> ·
+      Report UID: <strong class="mono">{{ data.report_uid }}</strong> ·
+      Generated: <span class="mono">{{ data.generated_at }}</span>
+    </div>
+
+    <table class="data-table mb-3" style="border:1px solid #cbd5e1;">
+      <tr>
+        <th style="width:170px;">Lead Investigator</th><td>{{ data.case.lead_investigator }}</td>
+        <th style="width:160px;">Status / Priority</th><td>{{ data.case.status }} / {{ data.case.priority }}</td>
+      </tr>
+      <tr>
+        <th>Organisation</th><td>{{ data.case.organization or '—' }}</td>
+        <th>Authorisation Ref.</th><td class="mono">{{ data.case.authorisation_ref or 'Authorised Analysis' }}</td>
+      </tr>
+      <tr>
+        <th>Tooling</th><td>{{ data.tool_version }} (ExifTool {{ data.exiftool_version }})</td>
+        <th>Custody Ledger</th>
+        <td>
+          <span class="badge {% if data.stats.custody_valid %}badge-green{% else %}badge-red{% endif %}">
+            {% if data.stats.custody_valid %}INTACT (Verified){% else %}ALERT (Broken){% endif %}
+          </span>
+        </td>
+      </tr>
+    </table>
+
+    <h2>1. Executive Summary &amp; Scope</h2>
+    <p>{{ data.case.description }}</p>
+    <div class="grid grid-4 mb-3">
+      <div class="kpi-card"><div class="kpi-label">Evidence</div><div class="kpi-value">{{ data.stats.evidence_count }}</div></div>
+      <div class="kpi-card ok"><div class="kpi-label">Verified</div><div class="kpi-value">{{ data.stats.verified_count }}/{{ data.stats.evidence_count }}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Timeline Events</div><div class="kpi-value">{{ data.stats.timeline_count }}</div></div>
+      <div class="kpi-card"><div class="kpi-label">Findings</div><div class="kpi-value">{{ data.stats.notes_count }}</div></div>
+    </div>
+
+    <h2>2. Evidence Register &amp; SHA-256 Integrity Matrix</h2>
+    <table class="data-table" style="border:1px solid #cbd5e1;">
+      <thead><tr><th>UID</th><th>Filename</th><th>Category</th><th>Size</th><th>Status</th><th>SHA-256 Digest</th></tr></thead>
+      <tbody>
+        {% for ev in data.evidence %}
+        <tr>
+          <td class="mono"><strong>{{ ev.evidence_uid }}</strong></td>
+          <td>{{ ev.original_filename }}</td>
+          <td>{{ ev.category }}</td>
+          <td class="mono">{{ ev.file_size_human }}</td>
+          <td><span class="badge {% if ev.integrity_status == 'Verified' %}badge-green{% else %}badge-red{% endif %}">{{ ev.integrity_status }}</span></td>
+          <td class="mono break-all" style="font-size:10px;">{{ ev.sha256 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if data.anomalies %}
+    <h2>2b. Automated Forensic Anomalies ({{ data.anomalies|length }})</h2>
+    <table class="data-table" style="border:1px solid #cbd5e1;">
+      <thead><tr><th>Severity</th><th>Exhibit</th><th>Rule</th><th>Finding</th></tr></thead>
+      <tbody>
+        {% for a in data.anomalies %}
+        <tr {% if a.severity in ('critical', 'high') %}style="background:#fff1f2;"{% elif a.severity == 'medium' %}style="background:#fffbeb;"{% endif %}>
+          <td><span class="badge {% if a.severity in ('critical', 'high') %}badge-red{% elif a.severity == 'medium' %}badge-amber{% else %}badge-blue{% endif %}">{{ a.severity|upper }}</span></td>
+          <td class="mono"><strong>{{ a.evidence_uid }}</strong></td>
+          <td class="mono subtle">{{ a.rule_code }}</td>
+          <td><strong>{{ a.title }}</strong><div class="subtle">{{ a.details }}</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <h2>3. Investigator Findings &amp; Analyst Notes</h2>
+    {% for n in data.notes %}
+      <div class="note-card sev-{{ n.severity }}">
+        <div class="flex-row mb-1">
+          <span class="badge badge-slate">{{ n.severity|upper }}</span>
+          <span class="badge badge-blue">{{ n.category }}</span>
+          {% if n.evidence_uid %}<span class="mono subtle">{{ n.evidence_uid }}</span>{% endif %}
+        </div>
+        <strong>{{ n.title }}</strong>
+        <p style="margin:6px 0 4px; white-space:pre-line;">{{ n.content }}</p>
+        <div class="subtle">{{ n.author }} · {{ n.created_at }}</div>
+      </div>
+    {% else %}
+      <p class="muted">No notes included.</p>
+    {% endfor %}
+
+    {% if charts.scatter %}
+    <h2>4. Investigation Timeline Visualisation</h2>
+    <div id="reportTimeline" style="min-height:300px;"></div>
+    {% endif %}
+
+    {% if data.browser_summary.total > 0 %}
+    <h2>5. Browser Artefacts Summary ({{ data.browser_summary.total }} records)</h2>
+    <table class="data-table" style="border:1px solid #cbd5e1;">
+      <thead><tr><th>Domain</th><th>Total Hits</th><th>Flagged Hits</th></tr></thead>
+      <tbody>
+        {% for d in data.browser_summary.top_domains %}
+        <tr><td class="mono">{{ d.domain }}</td><td>{{ d.hits }}</td><td>{{ d.flagged_hits or 0 }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <h2>6. Chain of Custody Audit Log</h2>
+    <div class="subtle mono mb-2">Ledger Head Hash: {{ data.stats.custody_head_hash }}</div>
+    <table class="data-table" style="border:1px solid #cbd5e1; font-size:11.5px;">
+      <thead><tr><th>#</th><th>UTC</th><th>Action</th><th>Actor</th><th>Evidence</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for entry in data.custody %}
+        <tr>
+          <td class="mono">{{ entry.id }}</td>
+          <td class="mono subtle">{{ entry.timestamp_utc }}</td>
+          <td class="mono">{{ entry.action }}</td>
+          <td>{{ entry.actor }}</td>
+          <td class="mono">{{ entry.evidence_uid or 'CASE' }}</td>
+          <td>{{ entry.details }}<div class="mono subtle" style="font-size:9.5px;">{{ entry.entry_hash[:24] }}…</div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2>7. Examiner Attestation</h2>
+    <p class="muted">I certify that this forensic examination report accurately reflects the authorised evidence registered, SHA-256 integrity checks performed, and analytical artefacts recovered using Foresight.</p>
+    <div class="grid grid-2" style="margin-top:28px;">
+      <div>_______________________________<div class="subtle">Lead Examiner Signature · {{ data.case.lead_investigator }}</div></div>
+      <div>_______________________________<div class="subtle">Peer Reviewer Signature · Date (UTC): {{ data.generated_at[:10] }}</div></div>
+    </div>
+  </div>
+
+  {% if charts.scatter %}
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      renderPlotlyChart('reportTimeline', {{ charts.scatter|tojson }});
+    });
+  </script>
+  {% endif %}
+</body>
+</html>

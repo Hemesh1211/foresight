@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Cases — Foresight{% endblock %}
+{% block page_title %}Case Management{% endblock %}
+{% block page_sub %}Create, authorise, and manage digital forensic investigations{% endblock %}
+
+{% block content %}
+<div class="space-between mb-3">
+  <form class="filter-bar mb-0" method="get">
+    <input type="text" name="q" value="{{ q }}" placeholder="Filter case number, title, investigator…" style="width:280px;" />
+    <select name="status" onchange="this.form.submit()">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+      {% for st in ['Open', 'In Progress', 'Under Review', 'Closed', 'Archived'] %}
+        <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn">Filter</button>
+  </form>
+
+  <div class="flex-row">
+    <form method="post" action="{{ url_for('web.demo_seed') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn">Load Synthetic Demo Case</button>
+    </form>
+    <button class="btn btn-primary" onclick="openModal('newCaseModal')">+ Create New Case</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body tight">
+    {% if cases %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Case Number</th>
+            <th>Title &amp; Authorisation</th>
+            <th>Lead Investigator</th>
+            <th>Status</th>
+            <th>Priority</th>
+            <th>Evidence</th>
+            <th>Browser</th>
+            <th>Notes</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in cases %}
+          <tr>
+            <td class="mono"><a href="{{ url_for('web.case_detail', case_id=c.id) }}"><strong>{{ c.case_number }}</strong></a></td>
+            <td>
+              <a href="{{ url_for('web.case_detail', case_id=c.id) }}"><strong>{{ c.title }}</strong></a>
+              {% if c.authorisation_ref %}<div class="subtle">Auth: {{ c.authorisation_ref }}</div>{% endif %}
+            </td>
+            <td>{{ c.lead_investigator }}</td>
+            <td><span class="badge {% if c.status == 'Closed' %}badge-slate{% elif c.status == 'In Progress' %}badge-blue{% else %}badge-amber{% endif %}">{{ c.status }}</span></td>
+            <td><span class="badge {% if c.priority in ('High', 'Critical') %}badge-red{% elif c.priority == 'Standard' %}badge-slate{% else %}badge-green{% endif %}">{{ c.priority }}</span></td>
+            <td>
+              {{ c.evidence_count }}
+              {% if c.alert_count > 0 %}<span class="badge badge-red">{{ c.alert_count }} alert</span>{% endif %}
+            </td>
+            <td>{{ c.browser_count }}</td>
+            <td>{{ c.note_count }}</td>
+            <td>
+              <div class="flex-row">
+                <a href="{{ url_for('web.case_detail', case_id=c.id) }}" class="btn btn-sm btn-primary">Open</a>
+                <a href="{{ url_for('web.report_html', case_id=c.id) }}" class="btn btn-sm">Report</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h3>No matching cases found</h3>
+      <p>Create a new case or load the synthetic training investigation.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Create Case Modal -->
+<div class="modal-backdrop" id="newCaseModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="card-title">Create New Investigation Case</h3>
+      <button class="flash-close" onclick="closeModal('newCaseModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="{{ url_for('web.cases_list') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Case Number</label>
+            <input type="text" name="case_number" value="{{ next_case_number }}" required />
+          </div>
+          <div class="form-group">
+            <label>Lead Investigator</label>
+            <input type="text" name="lead_investigator" value="Lead Examiner" required />
+          </div>
+          <div class="form-group full">
+            <label>Case Title</label>
+            <input type="text" name="title" placeholder="e.g. Authorised Laptop Triage — Ticket #402" required />
+          </div>
+          <div class="form-group">
+            <label>Organisation / Lab</label>
+            <input type="text" name="organization" placeholder="Digital Forensics Unit" />
+          </div>
+          <div class="form-group">
+            <label>Authorisation / Consent Ref.</label>
+            <input type="text" name="authorisation_ref" placeholder="AUTH-2026-..." required />
+          </div>
+          <div class="form-group">
+            <label>Status</label>
+            <select name="status">
+              <option>Open</option>
+              <option>In Progress</option>
+              <option>Under Review</option>
+              <option>Closed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Priority</label>
+            <select name="priority">
+              <option>Low</option>
+              <option selected>Standard</option>
+              <option>High</option>
+              <option>Critical</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label>Scope &amp; Description</label>
+            <textarea name="description" placeholder="Describe the authorised scope, objectives, and acquisition context…"></textarea>
+          </div>
+        </div>
+        <div class="flex-row" style="justify-content:flex-end; margin-top:8px;">
+          <button type="button" class="btn" onclick="closeModal('newCaseModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Case</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
